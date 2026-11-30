@@ -289,3 +289,89 @@ test('final review: a new agent waiting for a seat cannot take the phone until o
   seatWaiters(s);
   assert.deepEqual(act(s, { type: 'assign', personId: picked.id, kind: 'phone', clientId: client }), { ok: true });
 });
+
+// ---- v2.4.1: the deferred minors of the v2.4 final review -------------------
+import { isCompanyWorkday } from '../sim/calendar.js';
+
+test('v2.4.1 a join date on a weekend moves to the next workday', () => {
+  for (let start = 0; start < 7; start++) {
+    const s = createGame(5);
+    s.cash = 100000;
+    s.day = start;
+    s.leaving.push({ personId: s.people[0].id, day: 60 });
+    startHiring(s);
+    advanceHiring(s, lowInt());
+    assert.ok(isCompanyWorkday(s.hiring.joinDay), `start ${start}: day ${s.hiring.joinDay}`);
+    assert.ok(s.hiring.joinDay - start >= 21 && s.hiring.joinDay - start <= 23);
+  }
+});
+
+test('v2.4.1 an old search gets its join date into the waiting candidate notice', () => {
+  const s = createGame(5);
+  s.cash = 100000;
+  s.leaving.push({ personId: s.people[0].id, day: 60 });
+  startHiring(s);
+  pickedAgent(s);
+  // An old save: candidates arrived before join dates existed.
+  const t = createGame(5);
+  t.cash = 100000;
+  t.leaving.push({ personId: t.people[0].id, day: 60 });
+  startHiring(t);
+  for (let i = 0; i < 3; i++) advanceHiring(t, lowInt());
+  const ev = t.inbox.find((e) => e.id === 'candidate');
+  delete t.hiring.joinDay;
+  delete ev.data.joinDay;
+  advanceHiring(t, lowInt());
+  assert.equal(ev.data.joinDay, t.hiring.joinDay);
+});
+
+test('v2.4.1 a new candidate never shares a name with someone waiting to join', () => {
+  const s = createGame(5);
+  s.cash = 100000;
+  s.leaving.push({ personId: s.people[0].id, day: 60 });
+  s.leaving.push({ personId: s.people[1].id, day: 60 });
+  startHiring(s);
+  pickedAgent(s);
+  // The name the next search would draw, then a joiner who already has it.
+  const probe = structuredClone(s);
+  startHiring(probe);
+  for (let i = 0; i < 6 && !probe.hiring.candidates; i++) advanceHiring(probe, lowInt(4));
+  const drawn = probe.hiring.candidates[0].name;
+  s.joining[0].person.name = drawn;
+  startHiring(s);
+  for (let i = 0; i < 6 && !s.hiring.candidates; i++) advanceHiring(s, lowInt(4));
+  assert.ok(s.hiring.candidates.every((c) => c.name !== drawn));
+});
+
+test('v2.4.1 someone persuaded to stay gives no fresh notice the same night', () => {
+  const s = makeState({ roles: ['agent', 'lead'] });
+  const [agent, lead] = s.people;
+  lead.skills.coaching = 7;
+  set(agent, { stress: 100, fatigue: 100, moraleBoost: -60 }); // still under 25 after the +15
+  s.leaving.push({ personId: agent.id, day: 34, meetingDay: 7, leadId: lead.id });
+  s.day = 7; // a Monday: a workday, when breaking points roll
+  // The meeting keeps the agent (0.7), and a breaking point (0.08) would follow.
+  endOfDay(s, { ...never, chance: (p) => p === 0.7 || p === 0.08, pick: (a) => a.at(-1) });
+  assert.equal(ids(s, 'retention-kept').length, 1);
+  assert.equal(ids(s, 'resign-meeting').length, 0);
+  assert.deepEqual(s.leaving, []);
+});
+
+test('v2.4.1 copy: an old notice shows its workdays; let-go names the date; QA hiring when nobody covers', () => {
+  const t = (id, data) => eventText({ id, day: 0, data });
+  assert.equal(t('resign-notice', { name: '하나', days: 10, leaveDay: 18 }).text,
+    '하나 씨가 10근무일 뒤에 그만두겠다고 했어요. 많이 지쳐 보여요. 지금부터 채용 탭에서 새 사람을 찾을 수 있어요.');
+  assert.equal(t('resign-notice', { name: '하나', months: 1, leaveDay: 34 }).choices.find((c) => c.id === 'let-go').result,
+    '마지막 날까지 잘 마무리하도록 도와요. 1년차 2월 5일에 하나 씨가 떠나요.');
+  assert.equal(UI_TEXT.hiring.qa.missingStopped, '지금은 QA가 없어요. 통화 점검이 멈춰서 고객사 만족도가 덜 올라요.');
+  const s = createGame(5);
+  s.people = s.people.filter((p) => p.role !== 'qa');
+  const lead = s.people.find((p) => p.role === 'lead');
+  let r = root();
+  renderPanel(r, view(s), 'hiring', () => ({ ok: true }));
+  assert.ok(r.querySelector('.qa-hiring').textContent.includes(UI_TEXT.hiring.qa.missing), 'the lead covers');
+  s.assignment[lead.id] = { kind: 'research' };
+  r = root();
+  renderPanel(r, view(s), 'hiring', () => ({ ok: true }));
+  assert.ok(r.querySelector('.qa-hiring').textContent.includes(UI_TEXT.hiring.qa.missingStopped), 'nobody covers');
+});

@@ -376,6 +376,7 @@ export const UI_TEXT = {
     "qa": {
       "title": "QA 채용",
       "missing": "지금은 QA가 없어요. 팀장이 통화 점검을 대신하느라 코칭이 절반으로 줄었어요.",
+      "missingStopped": "지금은 QA가 없어요. 통화 점검이 멈춰서 고객사 만족도가 덜 올라요.",
       "leaving": "QA가 곧 떠나요. 지금 새 QA를 찾기 시작할 수 있어요.",
       "help": "QA는 통화를 점검해 실수를 줄이고 고객사 만족도를 올려요. 며칠 뒤 지원자 두 명이 오면 한 명을 고를 수 있어요. 합류까지는 6~10주 걸려요.",
       "cost": "QA 채용 비용 💰 {cost}",
@@ -640,7 +641,8 @@ function valuesFor(event) {
     cand2: d.cand2,
     n: d.n,
     leadName: d.leadName, // v2.4
-    period: UI_TEXT.common.period[d.months], // v2.4: one or two months of notice
+    // v2.4: one or two months of notice; v2.4.1: a notice from an older save keeps its workdays.
+    period: d.months !== undefined ? UI_TEXT.common.period[d.months] : d.days !== undefined ? fill(UI_TEXT.common.workdays, { n: d.days }) : undefined,
     date: shortDate(d.joinDay ?? d.leaveDay), // v2.4: a join day, or a confirmed leave day
   };
   // v1.7 lead-candidate: coaching and planning, 2 decimals (display rule).

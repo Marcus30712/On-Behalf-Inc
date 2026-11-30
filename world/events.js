@@ -38,7 +38,7 @@ export const EVENTS = {
     text: '{name} 씨가 {period} 뒤에 그만두겠다고 했어요. 많이 지쳐 보여요. 지금부터 채용 탭에서 새 사람을 찾을 수 있어요.',
     choices: [
       { id: 'keep-trying', label: '면담하고 붙잡아 본다', result: '따로 시간을 내 이야기를 들어요. 사기가 다시 오르면 마음을 바꿀 수도 있어요.' },
-      { id: 'let-go', label: '보내 준다', result: '마지막 날까지 잘 마무리하도록 도와요. {period} 뒤 {name} 씨가 떠나요.' },
+      { id: 'let-go', label: '보내 준다', result: '마지막 날까지 잘 마무리하도록 도와요. {date}에 {name} 씨가 떠나요.' },
     ],
   },
   // v2.4: an agent's notice when a lead holds a retention meeting the next day.

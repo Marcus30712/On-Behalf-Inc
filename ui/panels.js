@@ -208,7 +208,7 @@ function peoplePanel(ctx) {
   if (v.people.length === 0) return [title(h, P.title), h('p', {}, P.empty)];
   const noLead = !v.people.some((p) => p.role === 'lead') && h('p', { class: 'warn' }, P.noLead);
   // v2.4: with no QA, a lead on coaching covers half (sim/interval.js); otherwise checks stop.
-  const covered = v.people.some((p) => p.role === 'lead' && p.task?.kind === 'coaching');
+  const covered = leadCovers(v);
   const noQa = !v.people.some((p) => p.role === 'qa') && h('p', { class: 'warn' }, covered ? P.noQa : P.noQaStopped);
   const cards = v.people.map((p) => h('button', {
     type: 'button', class: 'person', 'data-person': p.id, title: P.open,
@@ -418,6 +418,9 @@ function joiningText({ name, day }) {
   return fill(UI_TEXT.hiring.state.picked, { name, date: fill(UI_TEXT.common.shortDate, { year, month, day: date }) });
 }
 
+// v2.4: a lead on coaching covers half the QA work while there is no QA (sim/interval.js).
+const leadCovers = (v) => v.people.some((p) => p.role === 'lead' && p.task?.kind === 'coaching');
+
 function staffHiring({ h, v, run }, role) {
   const L = UI_TEXT.hiring[role];
   const busy = UI_TEXT.hiring.lead.busy;
@@ -431,7 +434,7 @@ function staffHiring({ h, v, run }, role) {
   const leaving = role === 'lead' ? v.leadLeaving : v.qaLeaving;
   return h('section', { class: `${role}-hiring` },
     h('h3', {}, L.title),
-    h('p', { class: 'warn' }, leaving ? L.leaving : L.missing),
+    h('p', { class: 'warn' }, leaving ? L.leaving : role === 'qa' && !leadCovers(v) ? L.missingStopped : L.missing),
     h('p', { class: 'help' }, L.help),
     h('p', {}, fill(L.cost, { cost: formatMoney(STAFF_COST[role]) })),
     action);

@@ -127,7 +127,9 @@ const meetingLead = (state) => state.people.filter((p) => p.role === 'lead')
 
 // v2.4: an agent's notice meets the lead the next day (within 24 hours): kept,
 // the notice is withdrawn; refused, the leave stands.
+// Returns the ids of people persuaded to stay today (v2.4.1: no fresh notice from them tonight).
 function holdMeetings(state, rng) {
+  const kept = new Set();
   for (const l of state.leaving ?? []) {
     if (l.meetingDay === undefined || l.meetingDay > state.day) continue;
     const person = state.people.find((p) => p.id === l.personId);
@@ -138,6 +140,7 @@ function holdMeetings(state, rng) {
     const leadName = lead?.name;
     if (lead && rng.chance(retainChance(lead))) {
       l.kept = true;
+      kept.add(person.id);
       person.moraleBoost = (person.moraleBoost ?? 0) + RETAIN_MORALE;
       person.morale = moraleOf(person);
       pushEvent(state, { id: 'retention-kept', personId: person.id, data: { leadName } });
@@ -146,6 +149,7 @@ function holdMeetings(state, rng) {
     }
   }
   state.leaving = (state.leaving ?? []).filter((l) => !l.kept);
+  return kept;
 }
 
 function rollBreakingPoint(state, person, rng) {
@@ -299,7 +303,7 @@ export function endOfDay(state, rng) {
   state.spikes = (state.spikes ?? []).filter((s) => s.day >= state.day);
   state.absences ??= [];
   expireEvents(state, rng);
-  holdMeetings(state, rng);
+  const keptToday = holdMeetings(state, rng);
   processLeaving(state);
   seatWaiters(state); // v2.4: a freed seat goes to a new agent waiting for one
 
@@ -315,7 +319,7 @@ export function endOfDay(state, rng) {
       }
       rollHealth(state, p, rng);
       if (p.health.kind !== 'well') continue;
-      rollBreakingPoint(state, p, rng);
+      if (!keptToday.has(p.id)) rollBreakingPoint(state, p, rng);
       askHolidayLeave(state, p, rng);
       askFridayOff(state, p, rng);
     }

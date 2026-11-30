@@ -12,6 +12,7 @@ import { pushEvent } from './events.js';
 import { neediestClient } from './economy.js';
 import { NATIONS } from '../world/nations.js';
 import { seatsOf } from './office.js';
+import { isCompanyWorkday } from './calendar.js';
 
 export const SEATS = 8; // level-0 seats, kept for compatibility; use seatsOf(state)
 export const HIRE_COST = 1500;
@@ -36,6 +37,14 @@ const agentCount = (state) => state.people.filter((p) => p.role === 'agent').len
 export const onNotice = (state, person) =>
   (state.leaving ?? []).some((l) => l.personId === person.id)
   || (state.inbox ?? []).some((e) => e.id === 'resign-notice' && e.personId === person.id && !e.resolved);
+
+// v2.4.1: joins happen on company workdays (Mon-Fri), so a join date on a
+// weekend moves to the Monday the person really starts.
+const nextWorkday = (day) => {
+  let d = day;
+  while (!isCompanyWorkday(d)) d += 1;
+  return d;
+};
 
 // v2.4: people picked and waiting for their join date: state.joining = [{ person, day }].
 const joiningAs = (state, role) => (state.joining ?? []).filter((j) => j.person.role === role).length;
@@ -88,14 +97,20 @@ export function advanceHiring(state, rng) {
   if (state.gameOver || !h) return;
   const staff = staffOf(h.role);
   // v2.4: the join date, counted from about the start (a save from before v2.4: from now).
-  h.joinDay ??= state.day + rng.int(...(staff ? staff.join : JOIN_DAYS));
+  if (h.joinDay === undefined) {
+    h.joinDay = nextWorkday(state.day + rng.int(...(staff ? staff.join : JOIN_DAYS)));
+    // v2.4.1: a save from before v2.4 whose candidates already wait: their notice gets the date.
+    const waiting = h.candidates && (state.inbox ?? []).find((e) => !e.resolved
+      && e.id === (staff ? staff.event : 'candidate') && e.data?.cand1 === h.candidates[0]?.name);
+    if (waiting) waiting.data.joinDay = h.joinDay;
+  }
   if (h.candidates) return;
   h.waitDays ??= rng.int(...(staff ? staff.wait : WAIT_WORKDAYS));
   h.workdays += 1;
   if (h.workdays < h.waitDays) return;
   h.candidates = [];
   for (let i = 0; i < 2; i++) {
-    const takenNames = [...state.people, ...h.candidates].map((p) => p.name);
+    const takenNames = [...state.people, ...(state.joining ?? []).map((j) => j.person), ...h.candidates].map((p) => p.name);
     h.candidates.push(createPerson(rng, {
       id: newId(state), role: staff ? h.role : 'agent', nation: rng.pick(NATIONS).id, takenNames,
     }));

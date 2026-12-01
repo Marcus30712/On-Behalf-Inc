@@ -10,7 +10,8 @@ import { breakLookup, workingShift, moveBreak, breakBoard, pinBreak, unpinBreak 
 import { backlogCount } from './backlog.js';
 import { advanceResearch, advanceBuild, startResearch } from './research.js';
 import { dailyEconomy, monthEnd, reputation } from './economy.js';
-import { advanceHiring, startHiring, needsLead, needsQa, onNotice } from './hiring.js';
+import { inClassroom } from './classroom.js';
+import { advanceHiring, startHiring, needsLead, needsQa, needsTrainer, onNotice } from './hiring.js';
 import { advanceExpansion, startExpansion, officeView } from './office.js';
 import { resolveEvent } from './events.js';
 import {
@@ -24,7 +25,7 @@ import { NATIONS } from '../world/nations.js';
 
 export const SAVE_KEY = 'on-behalf-inc:save:v1';
 // Agent seats and the hiring cost, for the screen.
-export { SEATS, HIRE_COST, LEAD_HIRE_COST, QA_HIRE_COST } from './hiring.js';
+export { SEATS, HIRE_COST, LEAD_HIRE_COST, QA_HIRE_COST, TRAINER_HIRE_COST } from './hiring.js';
 export { SHIFTS } from './schedule.js';
 export { seatsOf, OFFICE_LEVELS } from './office.js';
 // v1.6: a person's 스케줄링 (stored, or derived from id and name), for the card.
@@ -34,7 +35,7 @@ const INTERVAL = 30;
 const DAY_MINUTES = 1440;
 const WEEKDAYS = 7; // roster days, Monday (0) to Sunday (6)
 const ROSTER_SHIFTS = [...Object.keys(SHIFTS), 'off'];
-const TASKS = ['phone', 'coaching', 'qa', 'research', 'training'];
+const TASKS = ['phone', 'coaching', 'qa', 'research', 'training', 'classroom']; // v2.5: 'classroom' (set by the sim only)
 
 export function createGame(seed) {
   return newGame(seed);
@@ -103,7 +104,9 @@ const ACTIONS = {
   },
   assign(state, { personId, kind, clientId }) {
     if (!state.people.some((p) => p.id === personId)) return refuse('unknown-person');
-    if (!TASKS.includes(kind)) return refuse('bad-task');
+    if (!TASKS.includes(kind) || kind === 'classroom') return refuse('bad-task');
+    // v2.5: a trainee stays in the onboarding classroom until it ends.
+    if (inClassroom(state.people.find((p) => p.id === personId))) return refuse('in-classroom');
     // v2.4: QA work is for a QA, or a lead covering for one; never an agent.
     if (kind === 'qa' && state.people.find((p) => p.id === personId).role === 'agent') return refuse('qa-role');
     // v2.4 (final review): a new agent beyond the seats trains until one frees.
@@ -122,7 +125,7 @@ const ACTIONS = {
   },
   // v1.7: role 'lead' starts a lead search.
   startHiring(state, { role } = {}) {
-    return startHiring(state, role === 'lead' || role === 'qa' ? role : 'agent'); // v2.4: 'qa'
+    return startHiring(state, ['lead', 'qa', 'trainer'].includes(role) ? role : 'agent'); // v2.4: 'qa', v2.5: 'trainer'
   },
   startExpansion(state) {
     return startExpansion(state);
@@ -234,7 +237,7 @@ function clientView(state, c) {
 }
 
 const HOLIDAY_DAYS_AHEAD = 14;
-const PROGRESS_TASKS = new Set(TASKS.filter((t) => t !== 'phone'));
+const PROGRESS_TASKS = new Set(TASKS.filter((t) => t !== 'phone')); // v2.5: 'classroom' shows as a task
 
 // Why someone on the roster is not in today: their health ('sick', 'burnout',
 // 'leave') or 'absent'; otherwise the roster shift ('early', 'late', 'off').
@@ -300,6 +303,7 @@ function personView(state, p, weekday, breaksOf) {
     morale: p.morale,
     health: p.health,
     probationDays: p.probationDays,
+    classroomDays: p.classroomDays ?? 0, // v2.5
     onNotice: onNotice(state, p), // v2.4: gave notice (hiring may start)
     seatWait: p.seatWait === true, // v2.4: a new agent waiting for a seat
     rosterShift,
@@ -364,6 +368,7 @@ export function view(state) {
   const date = dateOf(state.day);
   const leadNeeded = needsLead(state); // v1.7; computed once (v1.8.1)
   const qaNeeded = needsQa(state); // v2.4
+  const trainerNeeded = needsTrainer(state); // v2.5
   const current = RESEARCH.find((r) => r.id === state.research.current);
   const inbox = state.inbox
     .map((e, index) => ({ ...e, index }))
@@ -396,6 +401,8 @@ export function view(state) {
     // v2.4: the same for QA hiring.
     needsQa: qaNeeded,
     qaLeaving: qaNeeded && state.people.some((p) => p.role === 'qa'),
+    needsTrainer: trainerNeeded, // v2.5
+    trainerLeaving: trainerNeeded && state.people.some((p) => p.role === 'trainer'),
     office: officeView(state),
     // weekend: an active client opens on Saturday or Sunday (roster shows those days).
     flags: { weekend: isCenterOpenWeekday(state, 5) || isCenterOpenWeekday(state, 6) },

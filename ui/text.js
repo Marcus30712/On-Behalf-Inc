@@ -163,11 +163,14 @@ export const UI_TEXT = {
     "leftNote": "이 사람은 센터를 떠났어요.",
     "noLead": "팀장 없음 · 휴식이 무작위로 정해지고 있어요.",
     "noQa": "QA 없음 · 팀장이 코칭 시간의 절반을 통화 점검에 쓰고 있어요.",
-    "noQaStopped": "QA 없음 · 통화 점검이 멈춰 있어요."
+    "noQaStopped": "QA 없음 · 통화 점검이 멈춰 있어요.",
+    "classroom": "입사 교육 {n}일 남음",
+    "noTrainer": "트레이너 없음 · 팀장이 입사 교육을 대신하느라 코칭이 줄었어요."
   },
   "role": {
     "agent": "상담사",
     "lead": "팀장",
+    "trainer": "트레이너",
     "qa": "QA",
     "probation": "수습 {n}일 남음"
   },
@@ -295,6 +298,7 @@ export const UI_TEXT = {
   },
   "tasks": {
     "seatWait": "{name} 씨는 빈 좌석이 날 때까지 교육 테이블에서 일해요.",
+    "classroom": "{name} 씨는 입사 교육 중이에요({n}일 남음). 끝나면 수습 상담사로 전화를 받아요.",
     "title": "업무 배치",
     "help": "사람마다 맡을 일을 골라요. 상담 응대는 어느 고객사를 맡을지도 골라요.",
     "colName": "이름",
@@ -329,7 +333,10 @@ export const UI_TEXT = {
     },
     "training": {
       "name": "교육",
-      "tip": "신입의 기술을 빠르게 올려요."
+      "tip": "수습 중인 신입의 기술을 빠르게 올려요."
+    },
+    "classroom": {
+      "name": "입사 교육"
     }
   },
   "research": {
@@ -361,7 +368,7 @@ export const UI_TEXT = {
       "arrived": "지원자가 왔어요. 알림에서 골라 주세요.",
       "picked": "{name} 씨가 {date}에 합류해요"
     },
-    "probationNote": "새 사람은 처음 두 주 동안 수습이에요. 교육을 맡기면 빨리 늘어요.",
+    "probationNote": "새 사람은 입사 교육을 받은 뒤 두 주 동안 수습이에요. 교육을 맡기면 빨리 늘어요.",
     "noRefund": "보류하면 채용 비용은 돌려받지 못해요.",
     "lead": {
       "title": "팀장 채용",
@@ -384,6 +391,15 @@ export const UI_TEXT = {
       "searching": "QA 지원자를 찾는 중 · {n}근무일째",
       "traits": "특성 {list}",
       "noTraits": "특별한 특성 없음"
+    },
+    "trainer": {
+      "title": "트레이너 채용",
+      "missing": "지금은 트레이너가 없어요. 팀장이 신입 입사 교육을 대신하느라 교육이 두 배로 걸리고 코칭이 줄어요.",
+      "leaving": "트레이너가 곧 떠나요. 지금 새 트레이너를 찾기 시작할 수 있어요.",
+      "help": "트레이너는 신입의 입사 교육을 맡고, 교육이 없을 때는 수습 중인 신입을 돌봐요. 며칠 뒤 지원자 두 명이 오면 한 명을 고를 수 있어요. 합류까지는 6~10주 걸려요.",
+      "cost": "트레이너 채용 비용 💰 {cost}",
+      "start": "트레이너 채용 시작",
+      "searching": "트레이너 지원자를 찾는 중 · {n}근무일째"
     }
   },
   "clients": {
@@ -463,6 +479,7 @@ export const UI_TEXT = {
     "bad-task": "맡길 수 없는 일이에요.",
     "qa-role": "QA 업무는 QA나 팀장만 맡을 수 있어요.",
     "no-seat-yet": "빈 좌석이 날 때까지는 상담을 맡길 수 없어요. 그동안 교육을 받아요.",
+    "in-classroom": "입사 교육이 끝날 때까지는 다른 일을 맡길 수 없어요.",
     "bad-choice": "이미 답한 알림이에요.",
     "game-over": "센터가 문을 닫았어요. 새 게임을 시작해 주세요.",
     "default": "지금은 할 수 없어요."
@@ -712,7 +729,8 @@ export function eventText(event) {
   const adviceKey = event.id === 'client-offer' && channel !== 'phone' ? `client-offer-${channel}`
     : weekendOffer ? 'client-offer-weekend' : event.id === 'backlog-warning' ? 'backlog-growing'
       : event.id === 'resign-notice' && event.data?.lead ? 'resign-notice-lead'
-        : event.id === 'resign-notice' && event.data?.qa ? 'resign-notice-qa' : event.id;
+        : event.id === 'resign-notice' && event.data?.qa ? 'resign-notice-qa'
+          : event.id === 'resign-notice' && event.data?.trainer ? 'resign-notice-trainer' : event.id; // v2.5
   const lines = ADVISOR[adviceKey] ?? [];
   // A desk's featured person only stars in its done text: nobody's face
   // changed, so the advisor speaks as if nobody was helped.

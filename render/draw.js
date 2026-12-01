@@ -41,10 +41,11 @@ const TAG_PAD = 2;
 const TAG_GAP = U;
 const STACK_GAP = U;
 const TAG_TEXT = '#ffffff';
-const TAG_PLATES = { agent: '#33415c', lead: '#9a5b13', qa: '#2e6b5e' };
+const TAG_PLATES = { agent: '#33415c', lead: '#9a5b13', qa: '#2e6b5e', trainer: '#6b3f8f' }; // v2.5: trainer
 const BUBBLE_W = 11 * U; // the box; its tail hangs one sprite pixel below
 const BUBBLE_H = 12 * U;
 const SPARKLE_PX = 9 * U;
+// v2.5: the trainer's longer name (트레이너) widens only its own plate, so other tags keep their look.
 const TAG_ROLES = ['agent', 'lead', 'qa'];
 const STACK_H = Math.max(BUBBLE_H, MARK_PX, SPARKLE_PX + 4 * U); // the sparkle twinkles 4 higher
 

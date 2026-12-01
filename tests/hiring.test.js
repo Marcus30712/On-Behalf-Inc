@@ -66,6 +66,8 @@ test('a sick agent still holds a seat; one who left does not', () => {
 
 test('a hire arrives on probation after a few days', () => {
   const s = makeState();
+  // v2.5: with nobody who can teach, a new agent skips the classroom (the v2.4 path).
+  s.people = s.people.filter((p) => p.role !== 'lead' && p.role !== 'trainer');
   // mulbit met fewer intervals recently, so the hire answers its phone.
   s.history = [day(0, 24, 10), day(1, 24, 12), day(2, 20, 12)];
   // The early shift has one more agent (a0, a2, a4, a6 vs a1, a3, a5).

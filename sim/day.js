@@ -7,6 +7,7 @@
 // end-of-day values; overnight recovery comes last.
 import { dateOf, holidaysOn, DAYS_PER_MONTH } from './calendar.js';
 import { onNotice, seatWaiters } from './hiring.js';
+import { teachClassroom, workedToday } from './classroom.js';
 import { moraleOf, overnight, wearDay, WEAR } from './people.js';
 import { pushEvent, expireEvents } from './events.js';
 import { backlogWarnings } from './backlog.js';
@@ -179,7 +180,7 @@ function rollBreakingPoint(state, person, rng) {
       id: kind,
       personId: person.id,
       // v1.7: lead marks a lead's notice (Kim Miso's advice differs).
-      data: { months, leaveDay, ...(person.role === 'lead' && { lead: true }), ...(person.role === 'qa' && { qa: true }) },
+      data: { months, leaveDay, ...(person.role === 'lead' && { lead: true }), ...(person.role === 'qa' && { qa: true }), ...(person.role === 'trainer' && { trainer: true }) },
       deadlineDay: leaveDay,
     });
   }
@@ -308,6 +309,7 @@ export function endOfDay(state, rng) {
   seatWaiters(state); // v2.4: a freed seat goes to a new agent waiting for one
 
   const wellAtStart = new Set(state.people.filter((p) => p.health.kind === 'well'));
+  const worked = workedToday(state); // v2.5: today's health, before tonight's changes
   for (const p of state.people) countDownHealth(p);
 
   if (workday) {
@@ -324,6 +326,7 @@ export function endOfDay(state, rng) {
       askFridayOff(state, p, rng);
     }
     grow(state);
+    teachClassroom(state, worked); // v2.5: after probation ticks, so nesting that starts today keeps its day
     planSpikes(state, rng);
     backlogWarnings(state);
     (state.history ??= []).push({ day: state.day, clients: structuredClone(state.today?.clients ?? {}) });

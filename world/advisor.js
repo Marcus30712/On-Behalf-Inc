@@ -24,6 +24,9 @@ export const ADVISOR = {
   'lead-candidate': ['휴식표는 팀장 솜씨예요. 스케줄링이 높을수록 바쁜 시간을 잘 피해서 쉬게 해요.'],
   // v2.4: qa-candidate, and resign-notice-qa in place of resign-notice when a QA hands in notice.
   'qa-candidate': ['QA는 꼼꼼함이 중요해요. 꼼꼼한 사람은 같은 시간에 통화를 더 많이 점검해요.'],
+  // v2.5: the trainer's candidates and notice (approved copy 12-01).
+  'trainer-candidate': ['트레이너는 코칭 실력이 중요해요. 잘 가르치는 사람에게 배운 신입은 더 빨리 늘어요.'],
+  'resign-notice-trainer': ['트레이너가 떠나면 팀장이 입사 교육을 대신하느라 교육이 길어지고 코칭이 줄어요. 채용 탭에서 새 트레이너를 찾아요.'],
   'resign-notice-qa': ['QA가 떠나면 팀장이 통화 점검을 대신하느라 코칭이 절반으로 줄어요. 채용 탭에서 새 QA를 찾아요.'],
   'resign-notice-lead': ['팀장이 떠나면 휴식표를 짤 사람이 없어요. 채용 탭에서 새 팀장을 미리 찾아 둬요.'],
   // v2.4: the lead's retention meeting and a hire cancelled for want of a seat.

@@ -6,6 +6,7 @@ const SKILL_RANGES = {
   agent: { handling: [2, 7], systems: [2, 7], coaching: [0, 3], evaluation: [0, 3] },
   lead: { handling: [4, 8], systems: [4, 8], coaching: [5, 8], evaluation: [3, 6] },
   qa: { handling: [4, 8], systems: [4, 8], coaching: [2, 5], evaluation: [5, 8] },
+  trainer: { handling: [5, 8], systems: [5, 8], coaching: [5, 8], evaluation: [2, 5] }, // v2.5, 가상 값
 };
 const SKILL_ORDER = ['handling', 'systems', 'coaching', 'evaluation'];
 

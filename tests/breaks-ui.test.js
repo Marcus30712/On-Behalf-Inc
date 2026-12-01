@@ -296,7 +296,9 @@ test('people stacked on one tile get one tag: the person drawn last', () => {
   drawer.drawActors(ctx, actors, people, 0, []);
   const tagIds = new Map(['agent', 'lead', 'qa'].map((r) => [drawer.roleTag(r).id, r]));
   const drawn = ctx.ops.filter((o) => o[0] === 'drawImage' && tagIds.has(o[1])).map((o) => [tagIds.get(o[1]), o[2], o[3]]);
-  assert.equal(drawn.filter(([, x]) => x < 11 * TILE_PX).length, 1, `one tag on the door tile: ${JSON.stringify(drawn)}`);
+  // By the tag's centre (v2.5: tags are as wide as the widest role name, 트레이너).
+  const centre = ([r, x]) => x + drawer.roleTag(r).width / 2;
+  assert.equal(drawn.filter((d) => centre(d) < 11 * TILE_PX).length, 1, `one tag on the door tile: ${JSON.stringify(drawn)}`);
   assert.deepEqual(drawn.map(([r]) => r).sort(), ['lead', 'qa']);
 });
 

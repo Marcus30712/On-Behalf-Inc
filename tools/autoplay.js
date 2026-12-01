@@ -112,6 +112,7 @@ export function runPolicy({
   seed, days, policy, acceptOffers = false, expand = false, channels = false, leadPlanning = null,
   leadLeavesDay = null, hireLead = true,
   qaLeavesDay = null, hireQa = true, // v2.4: the same for the QA
+  hireTrainer = true, // v2.5: sensible play hires a trainer after the lead and QA
 }) {
   const state = createGame(seed);
   if (leadPlanning !== null) {
@@ -119,12 +120,13 @@ export function runPolicy({
     lead.skills = { ...lead.skills, planning: leadPlanning };
   }
   const sensible = policy === 'sensible';
-  const plan = sensible ? { ...sensiblePlan(view(state), acceptOffers, expand, channels), hireLead, hireQa } : null;
+  const plan = sensible ? { ...sensiblePlan(view(state), acceptOffers, expand, channels), hireLead, hireQa, hireTrainer } : null;
   const tally = {
     seen: 0, sick: 0, sickDays: 0, burnouts: 0, burnoutLog: [], helped: 0, clinicHelped: 0, helpedNames: [], offers: 0, builtOn: {},
     levelDay: {}, rankSDay: null, sixDay: 0, weekendDays: 0,
     left: 0, slSum: 0, slCount: 0, days: [], monthCash: [], minSatisfaction: 100,
     email: { days: 0, mail: 0, met: 0, maxBacklog: 0, active: false, lost: 0 }, offerLog: [],
+    coachingSum: 0, hireSkill: [], nested: new Set(), // v2.5
   };
   let known = new Set(view(state).people.map((p) => p.id));
 
@@ -148,6 +150,13 @@ export function runPolicy({
       act(state, { type: 'assign', personId: plan.leadId, kind: 'coaching' });
     }
     advance(state, CLOSE - state.minute);
+    // v2.5: the day's coaching (reset at midnight) and the handling of agents starting nesting.
+    tally.coachingSum += state.progress.coaching ?? 0;
+    for (const p of state.people) {
+      if (p.role !== 'agent' || p.probationDays !== 10 || tally.nested.has(p.id)) continue;
+      tally.nested.add(p.id);
+      tally.hireSkill.push(p.skills.handling);
+    }
 
     v = view(state);
     recordDay(v, tally);
@@ -180,6 +189,8 @@ export function runPolicy({
     offerLog: tally.offerLog,
     helpedNames: tally.helpedNames,
     minSatisfaction: tally.minSatisfaction,
+    coachingSum: tally.coachingSum, // v2.5
+    hireSkill: tally.hireSkill,
     researched: v.research.done,
     rankS: (v.milestones ?? []).includes('milestone-rank-s'),
     builtOn: tally.builtOn,
@@ -363,6 +374,18 @@ export function qaHireVerdict(rehired, without) {
   return { seeds, better: seeds.filter((x) => x.rehired > x.without).length };
 }
 
+// v2.5: seeds where the lead coached more with a trainer on staff; the mean
+// handling of new agents when they start nesting.
+export function trainerHireVerdict(withTrainer, without) {
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  const seeds = withTrainer.map((r, i) => ({ withTrainer: r.coachingSum, without: without[i].coachingSum }));
+  return {
+    seeds,
+    better: seeds.filter((x) => x.withTrainer > x.without).length,
+    hireSkill: { withTrainer: mean(withTrainer.flatMap((r) => r.hireSkill)), without: mean(without.flatMap((r) => r.hireSkill)) },
+  };
+}
+
 // v1.3: seeds where the email client was lost at least once.
 export const emailLost = (runs) => runs.filter((r) => r.email.lost > 0).length;
 
@@ -487,6 +510,7 @@ function decide(state, v, plan, tally) {
   // v1.7: a missing lead comes first; the lead does the research hours (plan.leadId).
   if (plan.hireLead && v.needsLead && !view(state).hiring) act(state, { type: 'startHiring', role: 'lead' });
   if (plan.hireQa && v.needsQa && !view(state).hiring) act(state, { type: 'startHiring', role: 'qa' }); // v2.4
+  if (plan.hireTrainer && v.needsTrainer && !view(state).hiring) act(state, { type: 'startHiring', role: 'trainer' }); // v2.5
   plan.leadId = view(state).people.find((p) => p.role === 'lead')?.id;
   // v2.4: a seat counts as free from an agent's notice; a hire already joining takes one.
   const now = view(state);
@@ -689,6 +713,11 @@ function answerInbox(state, v, plan) {
     else if (e.id === 'resign-notice') choice = 'keep-trying';
     else if (e.id === 'candidate') choice = 'pick-1';
     else if (e.id === 'lead-candidate') choice = e.data.p1 >= e.data.p2 ? 'pick-1' : 'pick-2'; // v1.7: the better planner
+    // v2.5: the better teacher (coaching) of the two waiting candidates.
+    else if (e.id === 'trainer-candidate') {
+      const [a, b] = state.hiring?.candidates ?? [];
+      choice = a && b && b.skills.coaching > a.skills.coaching ? 'pick-2' : 'pick-1';
+    }
     else if (e.id === 'qa-candidate') choice = !e.data.t1.includes('꼼꼼함') && e.data.t2.includes('꼼꼼함') ? 'pick-2' : 'pick-1'; // v2.4: 꼼꼼함 first
     else if (e.id === 'client-offer') {
       choice = plan.acceptOffers || (plan.expand && canStaff(v, e.clientId, plan)) ? 'accept' : 'decline';
@@ -907,6 +936,11 @@ function main() {
   const lead = leadSkillVerdict(skilled, unskilled);
   const rehire = leadHireVerdict(rehired, leadless);
   const qaRehire = qaHireVerdict(qaRehired, qaless);
+  // v2.5: the expansion runs (keep) hire a trainer by default; the same runs without one.
+  const noTrainer = SEEDS.map((seed) => runPolicy({ seed, days: 720, policy: 'sensible', expand: 'keep', hireTrainer: false }));
+  const trainerV = trainerHireVerdict(keep, noTrainer);
+  console.log('trainer (v2.5), expansion runs: lead coaching with/without', trainerV.seeds.map((x) => `${Math.round(x.withTrainer)}/${Math.round(x.without)}`).join(' '),
+    `· new agents' handling at nesting ${trainerV.hireSkill.withTrainer.toFixed(2)}/${trainerV.hireSkill.without.toFixed(2)} (not a bar)`);
   console.log('QA leaves day 30, rehired/without (v2.4): mean satisfaction', qaRehire.seeds.map((x) => `${x.rehired.toFixed(1)}/${x.without.toFixed(1)}`).join(' '));
   console.log('lead leaves day 30, rehired/without (v1.7): abandoned', rehire.seeds.map((x) => `${x.rehired}/${x.without}`).join(' '));
   const pair2 = (f) => lead.seeds.map((s) => `${f(s.high)}/${f(s.low)}`).join(' ');
@@ -996,6 +1030,8 @@ function main() {
       `after the lead leaves (day 30), rehiring a lead drops fewer calls than going without (v1.7): ${rehire.better}/10 seeds (>= 8)`),
     check(qaRehire.better >= 8,
       `after the QA leaves (day 30), rehiring a QA keeps clients happier than going without (v2.4; from day ${QA_COMPARE_FROM}, once the new QA is in): ${qaRehire.better}/10 seeds (>= 8)`),
+    check(trainerV.better >= 8,
+      `with a trainer the lead coaches more over two years of expansion (v2.5: no classroom to cover): ${trainerV.better}/10 seeds (>= 8)`),
   ];
   console.log(`\n${results.filter(Boolean).length}/${results.length} checks pass (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   if (!results.every(Boolean)) process.exitCode = 1;

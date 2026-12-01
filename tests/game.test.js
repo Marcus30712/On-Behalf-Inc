@@ -158,7 +158,7 @@ test('act resolves an inbox choice with the saved random state', () => {
   assert.equal(s.hiring, null);
   assert.equal(act(s, { type: 'resolve', index, choiceId: 'pick-1' }).ok, false);
   assert.ok(advanceUntil(s, (x) => x.joining.length === 0, 50));
-  assert.ok(s.people.some((p) => p.name === name && p.probationDays === 10));
+  assert.ok(s.people.some((p) => p.name === name && p.classroomDays === 5), 'v2.5: joins into the onboarding classroom');
 });
 
 test('act rejects unknown people or clients without changing state', () => {

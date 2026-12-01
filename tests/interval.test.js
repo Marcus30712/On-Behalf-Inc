@@ -365,3 +365,33 @@ test('v2.4 lead covers QA by halves only while no QA is on staff', () => {
   stepInterval(research, flat);
   assert.equal(research.progress.qa, 0, 'a lead on research covers no QA');
 });
+
+// v2.5: with an onboarding trainee and no trainer teaching, a coaching lead
+// also covers the classroom: coaching splits by the number of covers.
+test('v2.5 lead coaching splits 1/2 or 1/3 while covering the classroom (and QA)', () => {
+  const run = ({ qa, trainer }) => {
+    const s = makeState({ day: 1, minute: H(10), phoneA: 4 });
+    if (!qa) s.people = s.people.filter((p) => p.role !== 'qa');
+    const lead = s.people.find((p) => p.id === 'l1');
+    lead.traits = [];
+    s.assignment.l1 = { kind: 'coaching' };
+    const trainee = s.people.find((p) => p.id === 'a7');
+    trainee.classroomDays = 5;
+    s.assignment.a7 = { kind: 'classroom' };
+    if (trainer) {
+      const t = createPerson(createRng(3), { id: 't1', role: 'trainer', nation: 'veltora' });
+      t.traits = [];
+      s.people.push(t);
+      s.roster.t1 = { ...s.roster.l1 };
+      s.assignment.t1 = { kind: 'training' };
+    }
+    stepInterval(s, flat);
+    return s.progress;
+  };
+  const both = run({ qa: false, trainer: false });
+  assert.ok(Math.abs(both.coaching - 1 / 3) < 1e-9, `coaching ${both.coaching}`);
+  assert.ok(Math.abs(both.qa - 1 / 3) < 1e-9, `qa ${both.qa}`);
+  assert.equal(run({ qa: true, trainer: false }).coaching, 0.5);
+  assert.equal(run({ qa: true, trainer: true }).coaching, 1, 'a trainer on training teaches: full coaching');
+  assert.equal(run({ qa: true, trainer: true }).training, 1, 'the trainer\'s own training progress');
+});

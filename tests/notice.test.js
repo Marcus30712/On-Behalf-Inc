@@ -161,6 +161,7 @@ test('join date: agents 21-42 days after the start, staff 42-70; picked waits fo
 
 test('overlap: a new agent beyond the seats trains until a seat frees, then answers calls', () => {
   const s = createGame(5);
+  s.people = s.people.filter((p) => p.role !== 'lead'); // v2.5: no teacher, so no classroom (the v2.4 path)
   s.cash = 100000;
   const leaver = s.people.find((p) => p.role === 'agent');
   s.leaving.push({ personId: leaver.id, day: 40 });
@@ -227,7 +228,7 @@ test('notice copy: periods, the meeting, its outcomes, dated joins, a cancelled 
   assert.equal(t('retention-failed', { name: '하나', leadName: '가을', leaveDay: 34 }).text,
     '가을 팀장이 면담했지만 하나 씨의 마음은 그대로예요. 1년차 2월 5일에 떠나요.');
   assert.equal(t('candidate', { cand1: '가을', cand2: '나무', joinDay: 40 }).choices[0].result,
-    '가을 씨가 1년차 2월 11일에 수습 상담사로 들어와요. 처음 두 주는 교육이 필요해요.');
+    '가을 씨가 1년차 2월 11일에 들어와요. 입사 교육을 마치면 수습 상담사로 전화를 받아요.'); // v2.5 copy
   assert.equal(t('hire-cancelled', { name: '나무' }).text, '빈자리가 없어 나무 씨의 합류가 취소됐어요. 채용 비용은 돌려받지 못해요.');
 });
 
@@ -235,6 +236,7 @@ const root = () => { resetPanels(); return new JSDOM('<!DOCTYPE html><div id="r"
 
 test('hiring tab: soon-free seats, the picked join date; tasks tab: a seat waiter', () => {
   const s = createGame(5);
+  s.people = s.people.filter((p) => p.role !== 'lead'); // v2.5: no teacher, so no classroom (the v2.4 path)
   s.cash = 100000;
   const leaver = s.people.find((p) => p.role === 'agent');
   s.leaving.push({ personId: leaver.id, day: 40 });
@@ -268,6 +270,7 @@ test('a save from before the joining list loads with an empty one', async () => 
 
 test('final review: a new agent waiting for a seat cannot take the phone until one frees', () => {
   const s = createGame(5);
+  s.people = s.people.filter((p) => p.role !== 'lead'); // v2.5: no teacher, so no classroom (the v2.4 path)
   s.cash = 100000;
   const leaver = s.people.find((p) => p.role === 'agent');
   s.leaving.push({ personId: leaver.id, day: 40 });

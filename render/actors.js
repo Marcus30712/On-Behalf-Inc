@@ -21,7 +21,7 @@ export function walkSpeed(rate) {
   return Math.min(MAX_WALK_SPEED, Math.max(WALK_SPEED, WALK_TILES_PER_GAME_MINUTE * r));
 }
 
-const TABLE_TASKS = new Set(['coaching', 'research', 'training']);
+const TABLE_TASKS = new Set(['coaching', 'research', 'training', 'classroom']); // v2.5: classroom
 // v1.6: lunch is spent in the break room too.
 const BREAK_ROOM = new Set(['break', 'lunch']);
 const key = (p) => `${p[0]},${p[1]}`;
@@ -42,6 +42,7 @@ export function targetFor(person, slotIndex = 0, spotIndex = 0, map = MAP, seats
   if (offSite(person)) return s.door;
   const home = person.role === 'lead' ? s.leadDesk
     : person.role === 'qa' ? s.qaDesk
+    : person.role === 'trainer' ? s.taskTable[0] // v2.5: the trainer's place is the training table
     : slotIndex < seats ? s.seats[slotIndex] ?? null : null;
   if (BREAK_ROOM.has(person.activity)) return s.breakRoom[spotIndex] ?? null;
   if (person.activity === 'task') {
@@ -95,15 +96,20 @@ export function planTargets(people, map = MAP, seats = baseSeats(map), { minute,
   for (const t of targets.values()) taken.add(key(t));
 
   let seat = 0;
-  let tableIdx = 0;
+  // v2.5: table spots go to the trainer first, then trainees, then everyone else (people order within).
+  const tableRank = (p) => (p.role === 'trainer' ? 0 : p.task?.kind === 'classroom' ? 1 : 2);
+  const atTable = now.filter((p) => !targets.has(p.id) && !onBreak(p) && !offSite(p)
+    && p.activity === 'task' && TABLE_TASKS.has(p.task?.kind));
+  const tableSpot = new Map([...atTable].sort((a, b) => tableRank(a) - tableRank(b)).map((p, i) => [p.id, i]));
   for (const p of now) {
-    const slot = p.role === 'agent' ? seat++ : 0;
+    // v2.5: a trainee in the classroom uses no seat.
+    const slot = p.role === 'agent' && !(p.classroomDays > 0) ? seat++ : 0;
     if (targets.has(p.id)) continue;
     if (onBreak(p)) {
       overflow.push([p.id, s.breakRoom[0]]);
       continue;
     }
-    const spot = !offSite(p) && p.activity === 'task' && TABLE_TASKS.has(p.task?.kind) ? tableIdx++ : 0;
+    const spot = tableSpot.get(p.id) ?? 0;
     const t = targetFor(p, slot, spot, map, seats);
     // v1.8.1: the lead and QA desks seat one; a second lead (working out
     // notice next to the new one) waits on the floor nearby.

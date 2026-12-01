@@ -5,7 +5,7 @@
 // caller re-renders with a fresh view. resetPanels() clears the panels' own
 // state (open card, notices, pending phone picks, an open expansion question)
 // for a new or loaded game.
-import { HIRE_COST, LEAD_HIRE_COST, QA_HIRE_COST, SHIFTS, OFFICE_LEVELS, planningOf } from '../sim/game.js';
+import { HIRE_COST, LEAD_HIRE_COST, QA_HIRE_COST, TRAINER_HIRE_COST, SHIFTS, OFFICE_LEVELS, planningOf } from '../sim/game.js';
 import { nowActivity, answeringAt } from '../sim/away.js';
 import { RESEARCH } from '../world/research.js';
 import { TRAITS } from '../world/traits.js';
@@ -78,6 +78,7 @@ const channelOf = (v, id) => v.clients.find((c) => c.id === id)?.channel ?? 'pho
 // A client's name in a list, with its channel once there is more than phone.
 const clientChoice = (v, c) => (hasChannels(v) ? `${c.name} · ${UI_TEXT.channel[c.channel ?? 'phone']}` : c.name);
 const roleText = (p) => [UI_TEXT.role[p.role] ?? p.role,
+  p.classroomDays > 0 ? fill(UI_TEXT.people.classroom, { n: Math.ceil(p.classroomDays) }) : null, // v2.5
   p.probationDays > 0 ? fill(UI_TEXT.role.probation, { n: p.probationDays }) : null].filter(Boolean).join(' · ');
 
 // options.onClose: shows a close button that calls it.
@@ -210,6 +211,9 @@ function peoplePanel(ctx) {
   // v2.4: with no QA, a lead on coaching covers half (sim/interval.js); otherwise checks stop.
   const covered = leadCovers(v);
   const noQa = !v.people.some((p) => p.role === 'qa') && h('p', { class: 'warn' }, covered ? P.noQa : P.noQaStopped);
+  // v2.5: a trainee with no trainer on staff: the lead teaches (sim/classroom.js).
+  const noTrainer = v.people.some((p) => p.classroomDays > 0) && !v.people.some((p) => p.role === 'trainer')
+    && h('p', { class: 'warn' }, P.noTrainer);
   const cards = v.people.map((p) => h('button', {
     type: 'button', class: 'person', 'data-person': p.id, title: P.open,
     onclick: () => { selected = p.id; rerender(); },
@@ -218,7 +222,7 @@ function peoplePanel(ctx) {
   h('span', {}, roleText(p)),
   h('span', {}, activityText(v, p, minuteNow)),
   h('span', {}, healthText(p))));
-  return [title(h, P.title, fill(P.count, { n: v.people.length })), noLead, noQa, h('div', { class: 'person-list' }, cards)];
+  return [title(h, P.title, fill(P.count, { n: v.people.length })), noLead, noQa, noTrainer, h('div', { class: 'person-list' }, cards)];
 }
 
 const shiftRunsOn = (shift, w) => !!SHIFTS[shift]?.days.includes(w);
@@ -306,7 +310,7 @@ function tasksPanel({ h, v, run, rerender }) {
     return h('tr', {},
       h('th', { scope: 'row' }, p.name),
       h('td', {}, roleText(p)),
-      h('td', {}, taskSelect),
+      h('td', {}, p.classroomDays > 0 ? UI_TEXT.task.classroom.name : taskSelect), // v2.5: no choice in the classroom
       h('td', {}, clientSelect || '', ended && h('span', { class: 'warn' }, ` ${T.clientEnded}`),
         !pendingPhone.has(p.id) && withSpace(coveringLabel(h, v, p))));
   });
@@ -316,7 +320,9 @@ function tasksPanel({ h, v, run, rerender }) {
       h('thead', {}, h('tr', {}, [T.colName, T.colRole, T.colTask, T.colClient].map((c) => h('th', {}, c)))),
       h('tbody', {}, rows)),
     // v2.4: new agents beyond the seats (handover) train until one frees.
-    v.people.filter((p) => p.seatWait).map((p) => h('p', { class: 'help seat-wait' }, fill(T.seatWait, { name: p.name })))];
+    v.people.filter((p) => p.seatWait).map((p) => h('p', { class: 'help seat-wait' }, fill(T.seatWait, { name: p.name }))),
+    // v2.5: trainees in the onboarding classroom.
+    v.people.filter((p) => p.classroomDays > 0).map((p) => h('p', { class: 'help classroom' }, fill(T.classroom, { name: p.name, n: Math.ceil(p.classroomDays) })))];
 }
 
 function researchPanel({ h, v, run }) {
@@ -411,7 +417,7 @@ function officeSection(ctx) {
 
 // v1.7: lead hiring, shown above agent hiring while the center needs a lead.
 // v1.7 lead / v2.4 QA hiring, shown above agent hiring while the center needs one.
-const STAFF_COST = { lead: LEAD_HIRE_COST, qa: QA_HIRE_COST };
+const STAFF_COST = { lead: LEAD_HIRE_COST, qa: QA_HIRE_COST, trainer: TRAINER_HIRE_COST }; // v2.5: trainer
 // v2.4: "{name} 씨가 {date}에 합류해요" for a picked hire waiting to join.
 function joiningText({ name, day }) {
   const { year, month, date } = dateOf(day);
@@ -431,7 +437,7 @@ function staffHiring({ h, v, run }, role) {
   } else if (!mine) action = h('p', { class: 'help' }, busy);
   else if (v.hiring.candidates) action = h('p', {}, UI_TEXT.hiring.state.arrived);
   else action = h('p', {}, fill(L.searching, { n: v.hiring.workdays }));
-  const leaving = role === 'lead' ? v.leadLeaving : v.qaLeaving;
+  const leaving = { lead: v.leadLeaving, qa: v.qaLeaving, trainer: v.trainerLeaving }[role];
   return h('section', { class: `${role}-hiring` },
     h('h3', {}, L.title),
     h('p', { class: 'warn' }, leaving ? L.leaving : role === 'qa' && !leadCovers(v) ? L.missingStopped : L.missing),
@@ -451,7 +457,7 @@ function hiringPanel(ctx) {
   const soon = Math.min(free, leavingAgents);
   let state;
   if (!v.hiring) state = free > 0 ? H.state.ready : H.noSeats;
-  else if (v.hiring.role === 'lead' || v.hiring.role === 'qa') state = H.lead.busy;
+  else if (['lead', 'qa', 'trainer'].includes(v.hiring.role)) state = H.lead.busy;
   else if (v.hiring.candidates) state = H.state.arrived;
   else state = fill(H.state.searching, { n: v.hiring.workdays });
   const joining = (v.joining ?? []).length > 0
@@ -460,6 +466,7 @@ function hiringPanel(ctx) {
     joining,
     v.needsLead && staffHiring(ctx, 'lead'),
     v.needsQa && staffHiring(ctx, 'qa'),
+    v.needsTrainer && staffHiring(ctx, 'trainer'), // v2.5
     h('p', { class: 'state' }, state),
     h('p', {}, fill(H.cost, { cost: formatMoney(HIRE_COST) })),
     (free > 0 || v.hiring) && h('p', {}, free > 0 ? fill(H.seats, { n: free }) : H.noSeats, soon > 0 && ` · ${fill(H.seatsSoon, { n: soon })}`),

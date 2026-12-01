@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   runPolicy, wornDown, idleYearVerdict, idleCashVerdict, fullFeeShare, expansionVerdict, channelsVerdict, emailLost, emailStruggles, emailKept,
-  leadSkillVerdict, leadHireVerdict, qaHireVerdict, QA_COMPARE_FROM, CASH_EXTRA_SEEDS,
+  leadSkillVerdict, leadHireVerdict, qaHireVerdict, QA_COMPARE_FROM, CASH_EXTRA_SEEDS, trainerHireVerdict,
 } from '../tools/autoplay.js';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
@@ -264,4 +264,23 @@ test('channelsVerdict: mean cash over the extra seeds too', () => {
   assert.equal(v.meanCash, 110);
   assert.equal(v.keepMeanCash, 100);
   assert.equal(v.notPoorer, 0, 'seed by seed: the first ten only');
+});
+
+// v2.5: hiring a trainer keeps the lead coaching (no classroom cover) and new
+// hires start nesting at least as skilled.
+test('trainerHireVerdict counts seeds with more lead coaching; hireSkill is the mean handling at nesting start', () => {
+  const run = (coachingSum, skills) => ({ coachingSum, hireSkill: skills });
+  const v = trainerHireVerdict([run(10, [5, 7]), run(4, [6])], [run(8, [4]), run(6, [5, 5])]);
+  assert.equal(v.better, 1);
+  assert.deepEqual(v.seeds, [{ withTrainer: 10, without: 8 }, { withTrainer: 4, without: 6 }]);
+  assert.equal(v.hireSkill.withTrainer, 6);
+  assert.equal(v.hireSkill.without, 14 / 3);
+});
+
+test('v2.5 with a trainer the lead coaches more over two years of expansion', { timeout: 900000 }, () => {
+  const seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+  const withT = twoYear().keep; // sensible play hires a trainer by default
+  const without = seeds.map((seed) => runPolicy({ seed, days: 720, policy: 'sensible', expand: 'keep', hireTrainer: false }));
+  const v = trainerHireVerdict(withT, without);
+  assert.ok(v.better >= 8, `better on ${v.better}/10`);
 });

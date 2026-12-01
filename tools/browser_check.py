@@ -811,6 +811,41 @@ def shoot_preview(browser):
     page.context.close()
 
 
+def check_trainer(browser):
+    """v2.5: a trainer and two trainees: the classroom note, no task list for
+    trainees, the trainer at the training table (screenshot trainer.png)."""
+    tag = 'trainer'
+    size = VIEWPORTS[0]
+    body = """
+const week = { 0: 'early', 1: 'early', 2: 'early', 3: 'early', 4: 'early' };
+const { createPerson } = await import(%s);
+const { createRng } = await import(%s);
+const t = createPerson(createRng(5), { id: 'tr1', role: 'trainer', nation: 'veltora' });
+game.people.push(t); game.roster.tr1 = { ...week }; game.assignment.tr1 = { kind: 'training' };
+for (const id of ['n1', 'n2']) {
+  const p = createPerson(createRng(id === 'n1' ? 41 : 42), { id, role: 'agent', nation: 'kamuen' });
+  p.classroomDays = 5; game.people.push(p); game.roster[id] = { ...week }; game.assignment[id] = { kind: 'classroom' };
+}
+advance(game, Math.max(0, 630 - game.minute));
+""" % (json.dumps((ROOT / 'sim' / 'people.js').as_uri()), json.dumps((ROOT / 'sim' / 'rng.js').as_uri()))
+    page = open_page(browser, size, node_save(body))
+    page.click('.start-continue')
+    page.wait_for_selector('.overlay', state='hidden')
+    page.clock.run_for(4000)  # 24 game minutes at 1x: everyone at their place
+    page.keyboard.press(' ')
+    page.screenshot(path=str(OUT / 'trainer.png'))
+    page.click('.tabs [data-tab="tasks"]')
+    page.wait_for_selector('.panel .tasks')
+    notes = page.locator('.panel .classroom').all_inner_texts()
+    if len(notes) != 2 or not all('입사 교육 중이에요' in n for n in notes):
+        fail(f'{tag}: classroom notes: {notes!r}')
+    for pid in ['n1', 'n2']:
+        if page.locator(f'.panel select[data-person="{pid}"][data-field="task"]').count() != 0:
+            fail(f'{tag}: a trainee has a task list')
+    check_errors(page, tag)
+    page.context.close()
+
+
 def main():
     global base_url
     OUT.mkdir(parents=True, exist_ok=True)
@@ -826,6 +861,7 @@ def main():
                 check_long_inbox(browser)
                 check_expansion_weekend(browser)
                 check_channels(browser)
+                check_trainer(browser)  # v2.5
                 check_metrics_fit(browser)
                 check_phone(browser)
                 check_short_desktop(browser)

@@ -53,8 +53,8 @@ export const EVENTS = {
     title: '지원자 두 명이 왔어요',
     text: '{cand1} 씨와 {cand2} 씨가 면접을 봤어요. 누구와 함께할까요?',
     choices: [
-      { id: 'pick-1', label: '{cand1} 씨를 뽑는다', result: '{cand1} 씨가 {date}에 수습 상담사로 들어와요. 처음 두 주는 교육이 필요해요.' },
-      { id: 'pick-2', label: '{cand2} 씨를 뽑는다', result: '{cand2} 씨가 {date}에 수습 상담사로 들어와요. 처음 두 주는 교육이 필요해요.' },
+      { id: 'pick-1', label: '{cand1} 씨를 뽑는다', result: '{cand1} 씨가 {date}에 들어와요. 입사 교육을 마치면 수습 상담사로 전화를 받아요.' },
+      { id: 'pick-2', label: '{cand2} 씨를 뽑는다', result: '{cand2} 씨가 {date}에 들어와요. 입사 교육을 마치면 수습 상담사로 전화를 받아요.' },
       { id: 'hold', label: '이번엔 보류한다', result: '아무도 뽑지 않아요. 다시 뽑으려면 채용을 새로 시작해야 해요.' },
     ],
   },
@@ -76,6 +76,16 @@ export const EVENTS = {
       { id: 'pick-1', label: '{cand1} 씨를 뽑는다', result: '{cand1} 씨가 {date}에 QA로 들어와요. 통화 점검을 맡아요.' },
       { id: 'pick-2', label: '{cand2} 씨를 뽑는다', result: '{cand2} 씨가 {date}에 QA로 들어와요. 통화 점검을 맡아요.' },
       { id: 'hold', label: '이번엔 보류한다', result: '아무도 뽑지 않아요. 다시 뽑으려면 QA 채용을 새로 시작해야 해요.' },
+    ],
+  },
+  // v2.5: a trainer search's two candidates (approved copy 12-01).
+  'trainer-candidate': {
+    title: '트레이너 지원자 두 명이 왔어요',
+    text: '{cand1} 씨({t1})와 {cand2} 씨({t2})가 트레이너 자리에 지원했어요. 누구와 함께할까요?',
+    choices: [
+      { id: 'pick-1', label: '{cand1} 씨를 뽑는다', result: '{cand1} 씨가 {date}에 트레이너로 들어와요. 신입 입사 교육을 맡아요.' },
+      { id: 'pick-2', label: '{cand2} 씨를 뽑는다', result: '{cand2} 씨가 {date}에 트레이너로 들어와요. 신입 입사 교육을 맡아요.' },
+      { id: 'hold', label: '이번엔 보류한다', result: '아무도 뽑지 않아요. 다시 뽑으려면 트레이너 채용을 새로 시작해야 해요.' },
     ],
   },
   'client-offer': {

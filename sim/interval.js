@@ -12,6 +12,7 @@ import { stepBacklog, newBacklog } from './backlog.js';
 import { dateOf, holidaysOn } from './calendar.js';
 import { ahtFor, applyWork, applyRest, traitMul, traitAdd } from './people.js';
 import { onShift, workShare, rosteredDays } from './schedule.js';
+import { inClassroom } from './classroom.js';
 import { breakLookup } from './breaks.js';
 import { CLIENTS } from '../world/clients.js';
 import { NATIONS } from '../world/nations.js';
@@ -271,6 +272,9 @@ export function stepInterval(state, rng) {
     // People: work, or rest for the time not worked.
     const mods = state.mods ?? {};
     const hasQa = state.people.some((p) => p.role === 'qa');
+    // v2.5: a trainee with no trainer teaching right now: a coaching lead covers the classroom too.
+    const classroomUncovered = state.people.some(inClassroom) && !state.people.some((p) => p.role === 'trainer'
+      && state.assignment[p.id]?.kind === 'training' && onShift(state, p, day, minute));
     for (const p of state.people) {
       const a = state.assignment[p.id];
       let share = 0;
@@ -284,10 +288,11 @@ export function stepInterval(state, rng) {
         let gain = share;
         if (a.kind === 'research') gain *= researchSkillMul(p);
         if (a.kind === 'qa') gain *= traitMul(p, 'qaMul');
-        if (a.kind === 'coaching' && p.role === 'lead' && !hasQa) {
-          // v2.4: no QA on staff, so a coaching lead spends half on QA.
-          gain /= 2;
-          state.progress.qa = (state.progress.qa ?? 0) + gain * traitMul(p, 'qaMul');
+        if (a.kind === 'coaching' && p.role === 'lead' && (!hasQa || classroomUncovered)) {
+          // v2.4: no QA on staff, so a coaching lead spends half on QA. v2.5: and
+          // a share on the classroom (counted in days, sim/classroom.js): 1/2 or 1/3.
+          gain /= 1 + (hasQa ? 0 : 1) + (classroomUncovered ? 1 : 0);
+          if (!hasQa) state.progress.qa = (state.progress.qa ?? 0) + gain * traitMul(p, 'qaMul');
         }
         state.progress[a.kind] = (state.progress[a.kind] ?? 0) + gain;
       }

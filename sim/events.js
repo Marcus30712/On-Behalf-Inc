@@ -25,6 +25,7 @@ const DEFAULT_CHOICE = {
   candidate: 'hold',
   'lead-candidate': 'hold',
   'qa-candidate': 'hold',
+  'trainer-candidate': 'hold', // v2.5
   'client-offer': 'decline',
 };
 
@@ -88,6 +89,12 @@ export const EVENT_EFFECTS = {
   },
   // v2.4: and for a QA search.
   'qa-candidate': {
+    'pick-1'(state) { hireCandidate(state, 0); },
+    'pick-2'(state) { hireCandidate(state, 1); },
+    hold(state) { dropHiring(state); },
+  },
+  // v2.5: and for a trainer search.
+  'trainer-candidate': {
     'pick-1'(state) { hireCandidate(state, 0); },
     'pick-2'(state) { hireCandidate(state, 1); },
     hold(state) { dropHiring(state); },

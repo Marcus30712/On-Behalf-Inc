@@ -10,6 +10,7 @@ import { createPerson, planningOf } from './people.js';
 import { TRAITS } from '../world/traits.js';
 import { pushEvent } from './events.js';
 import { neediestClient } from './economy.js';
+import { CLASSROOM_DAYS, canTeach, inClassroom } from './classroom.js';
 import { NATIONS } from '../world/nations.js';
 import { seatsOf } from './office.js';
 import { isCompanyWorkday } from './calendar.js';
@@ -18,6 +19,8 @@ export const SEATS = 8; // level-0 seats, kept for compatibility; use seatsOf(st
 export const HIRE_COST = 1500;
 export const LEAD_HIRE_COST = 3000; // v1.7, 가상 값
 export const QA_HIRE_COST = 2000; // v2.4, 가상 값
+export const TRAINER_HIRE_COST = 2000; // v2.5, 가상 값
+const TRAINER_WAIT_WORKDAYS = [4, 6]; // v2.5, 가상 값
 
 const WAIT_WORKDAYS = [3, 5];
 const LEAD_WAIT_WORKDAYS = [5, 7]; // v1.7, 가상 값
@@ -58,12 +61,15 @@ const agentRoom = (state, joinersAhead = joiningAs(state, 'agent')) =>
   agentCount(state) + joinersAhead - state.people.filter((p) => p.role === 'agent' && onNotice(state, p)).length < seatsOf(state);
 export const needsLead = (state) => needsRole(state, 'lead');
 export const needsQa = (state) => needsRole(state, 'qa'); // v2.4
+export const needsTrainer = (state) => needsRole(state, 'trainer'); // v2.5
 
 // v2.4: the staff roles hired with their own desk (no agent seat), no
 // probation, on a fixed weekday shift and task.
 const STAFF = {
   lead: { cost: LEAD_HIRE_COST, wait: LEAD_WAIT_WORKDAYS, join: STAFF_JOIN_DAYS, event: 'lead-candidate', shift: 'early', task: 'coaching' },
   qa: { cost: QA_HIRE_COST, wait: QA_WAIT_WORKDAYS, join: STAFF_JOIN_DAYS, event: 'qa-candidate', shift: 'late', task: 'qa' },
+  // v2.5: the trainer teaches the onboarding classroom (sim/classroom.js).
+  trainer: { cost: TRAINER_HIRE_COST, wait: TRAINER_WAIT_WORKDAYS, join: STAFF_JOIN_DAYS, event: 'trainer-candidate', shift: 'early', task: 'training' },
 };
 // Own keys only: a damaged save's role 'constructor' is not a staff role.
 const staffOf = (role) => (Object.hasOwn(STAFF, role) ? STAFF[role] : undefined);
@@ -118,7 +124,7 @@ export function advanceHiring(state, rng) {
   const [a, b] = h.candidates;
   const data = { cand1: a.name, cand2: b.name, joinDay: h.joinDay };
   if (h.role === 'lead') Object.assign(data, { c1: a.skills.coaching, c2: b.skills.coaching, p1: planningOf(a), p2: planningOf(b) });
-  if (h.role === 'qa') Object.assign(data, { t1: traitNames(a), t2: traitNames(b) }); // v2.4
+  if (h.role === 'qa' || h.role === 'trainer') Object.assign(data, { t1: traitNames(a), t2: traitNames(b) }); // v2.4, v2.5
   pushEvent(state, {
     id: staff ? staff.event : 'candidate',
     data,
@@ -175,6 +181,15 @@ function join(state, candidate) {
     state.assignment[candidate.id] = { kind: staff.task };
     return;
   }
+  // v2.5: with someone who can teach, a new agent starts in the onboarding
+  // classroom (sim/classroom.js): no seat, no phone, nesting afterwards.
+  if (canTeach(state)) {
+    candidate.classroomDays = CLASSROOM_DAYS;
+    state.people.push(candidate);
+    state.roster[candidate.id] = Object.fromEntries(WEEKDAYS.map((d) => [d, quieterShift(state)]));
+    state.assignment[candidate.id] = { kind: 'classroom' };
+    return;
+  }
   candidate.probationDays = PROBATION_DAYS;
   state.people.push(candidate);
   const shift = quieterShift(state);
@@ -193,7 +208,8 @@ function join(state, candidate) {
 export function seatWaiters(state) {
   for (const p of state.people) {
     if (!p.seatWait) continue;
-    const seated = state.people.filter((x) => x.role === 'agent' && !x.seatWait).length;
+    // v2.5: trainees in the classroom use no seat.
+    const seated = state.people.filter((x) => x.role === 'agent' && !x.seatWait && !inClassroom(x)).length;
     if (seated >= seatsOf(state)) return;
     delete p.seatWait;
     const clientId = neediestClient(state);

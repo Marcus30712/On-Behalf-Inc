@@ -30,7 +30,7 @@ const REQUIRED = {
   offerStreak: 'number', offered: 'array', reputationPenalty: 'number', lastEndedDay: 'number',
   pendingMinutes: 'number',
 };
-const ROLES = ['agent', 'lead', 'qa'];
+const ROLES = ['agent', 'lead', 'qa', 'trainer']; // v2.5: trainer
 const NULLABLE = new Set(['gameOver', 'hiring', 'lastEndedDay']);
 
 export function newGame(seed) {
@@ -158,6 +158,10 @@ export function deserialize(text) {
       if (!hasShape(r, 'object')) continue;
       const kept = Object.fromEntries(BREAK_KINDS.filter((k) => Number.isFinite(r[k])).map((k) => [k, r[k]]));
       if (Object.keys(kept).length > 0) s.breakRules[id] = kept;
+    }
+    // v2.5: onboarding classroom days; a bad stored value reads as 0 (missing stays missing: 0).
+    for (const p of s.people) {
+      if (p.classroomDays !== undefined && !(Number.isFinite(p.classroomDays) && p.classroomDays >= 0)) p.classroomDays = 0;
     }
     // v2.4: agents can no longer do QA; one saved on it answers the first
     // active client's phone, or waits for a task when there is none.
